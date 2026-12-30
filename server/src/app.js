@@ -14,19 +14,29 @@ function createApp() {
   app.disable('x-powered-by');
 
   // CORS: the Vite dev server runs on another origin (5173).
+  // In production the UI may live on a different host (e.g. onrender.com), so the
+  // allowed origins come from CORS_ORIGIN. A value of "*" allows any origin.
   const origins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean);
   app.use(
     cors({
       origin(origin, cb) {
         // No Origin header (curl, server-to-server) is always allowed.
-        if (!origin || origins.includes(origin) || origins.includes('*')) return cb(null, true);
+        if (!origin || origins.includes('*') || origins.includes(origin.replace(/\/+$/, ''))) {
+          return cb(null, true);
+        }
+        // Not allowed: answer without CORS headers so the browser blocks it.
         cb(null, false);
       },
+      methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type'],
+      maxAge: 86400,
     })
   );
+  // Preflight for every route (Express 4 does not answer OPTIONS by itself).
+  app.options('*', cors());
 
   app.use(express.json({ limit: '32kb' }));
 
